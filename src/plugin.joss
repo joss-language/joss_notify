@@ -68,8 +68,8 @@ public class Notify {
     // --- PURGA DE MENSAJES EXPIRADOS / VIEJOS (> 2 DÍAS) ---
 
     public func cleanExpiredMessages(mixed $days) {
-        var $maxDays = ($days != null && $days > 0) ? $days : 2
-        var $cutoffDate = date("Y-m-d H:i:s", strtotime("-" . $maxDays . " days"))
+        int $maxDays = ($days != null && $days > 0) ? intval($days) : 2
+        string $cutoffDate = DateTime::now()->sub(DateInterval::days($maxDays))->format("Y-m-d H:i:s")
         
         (Schema::hasColumn("notifications", "created_at")) ? {
             var $db = new GranDB()
@@ -376,11 +376,11 @@ public class Notify {
 
         ($token != "" || $path != "") ? {
             (count($payload["tokens"]) == 0 && empty($payload["segment"])) ? {
-                return NotifyFcmTransport::failure("No se especificó un dispositivo ni un tema")
+                return NotifyFcmTransport::failure("Indica un dispositivo o un tema")
             }
             ($path != "" && ($token == "" || $project == "")) ? {
                 (!file_exists($path)) ? {
-                    return NotifyFcmTransport::failure("No se encontró el archivo de credenciales de Firebase")
+                    return NotifyFcmTransport::failure("Falta el archivo de credenciales de Firebase")
                 }
                 mixed $account = JSON::parse(strval(file_get_contents($path)))
                 (!is_map($account)) ? {
@@ -471,12 +471,12 @@ private class NotifyFcmTransport {
         })
         int $status = intval($reply["status"] ?? 0)
         ($status != 200) ? {
-            return NotifyFcmTransport::failure("Falló OAuth de Firebase (HTTP " . strval($status) . ")")
+            return NotifyFcmTransport::failure("Error de OAuth de Firebase (HTTP " . strval($status) . ")")
         }
         mixed $body = JSON::parse(strval($reply["body"] ?? ""))
         string $token = trim(strval($body["access_token"] ?? ""))
         ($token == "") ? {
-            return NotifyFcmTransport::failure("Firebase no devolvió un token de acceso")
+            return NotifyFcmTransport::failure("La respuesta de Firebase no contiene un token de acceso")
         }
         return {"ok": true, "access_token": $token}
     }
@@ -516,7 +516,7 @@ private class NotifyFcmTransport {
         return {
             "ok": $sent, "sent": $sent, "gateway": "fcm_v1_native", "total": count($results),
             "success_count": $accepted, "results": $results,
-            "error": $sent ? "" : strval($results[0]["error"] ?? "Firebase no confirmó el envío")
+            "error": $sent ? "" : strval($results[0]["error"] ?? "Firebase no ha aceptado la entrega")
         }
     }
 
@@ -550,9 +550,9 @@ private class NotifyFcmTransport {
                 }
             }
         }
-        string $error = "Firebase rechazó el envío (HTTP " . strval($status) . ")"
+        string $error = "Firebase no ha aceptado la entrega (HTTP " . strval($status) . ")"
         ($status == 0) ? {
-            $error = "La conexión con Firebase falló"
+            $error = "Error al conectar con Firebase"
         }
         return {"ok": false, "token": $device, "code": $code, "error": $error}
     }
@@ -561,7 +561,7 @@ private class NotifyFcmTransport {
         map $reply = NotifyFcmTransport::post($url, {"json": $payload, "headers": $headers})
         int $status = intval($reply["status"] ?? 0)
         ($status < 200 || $status >= 300) ? {
-            return NotifyFcmTransport::failure("El gateway push no confirmó el envío (HTTP " . strval($status) . ")")
+            return NotifyFcmTransport::failure("El gateway push no ha aceptado la entrega (HTTP " . strval($status) . ")")
         }
         return {"ok": true, "sent": true, "gateway": $name, "response": JSON::parse(strval($reply["body"] ?? ""))}
     }

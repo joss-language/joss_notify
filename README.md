@@ -1,4 +1,4 @@
-# joss_notify 2.2.6
+# joss_notify 2.2.7
 
 Plugin oficial de notificaciones Push (Firebase Cloud Messaging HTTP v1 con Service Account OAuth2), Webhooks e In-App para el lenguaje de programación Joss.
 
@@ -18,7 +18,7 @@ O agrégalo en tu `joss.yaml`:
 
 ```yaml
 dependencies:
-  joss_notify: "2.2.6"
+  joss_notify: "2.2.7"
 ```
 
 ---

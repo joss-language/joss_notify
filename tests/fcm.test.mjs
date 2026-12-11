@@ -81,6 +81,7 @@ try {
     const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
     await writeFile(join(work, 'key.json'), JSON.stringify({ client_email: 'fixture@example.test', private_key: pem }));
     await writeFile(join(work, 'main.joss'), source + `
+var $worker = async {
 mixed $account = JSON::parse(strval(file_get_contents("key.json")))
 string $oauth = "${origin}/token"
 string $assertion = NotifyFcmTransport::assertion($account, $oauth)
@@ -104,6 +105,9 @@ $payload["tokens"] = []
 $payload["segment"] = "/topics/news"
 map $topic = NotifyFcmTransport::send($endpoint, strval($exchange["access_token"]), $payload)
 (!$topic["ok"] || $topic["success_count"] != 1) ? { throw "Incorrect topic delivery" }
+return true
+}
+(!await($worker)) ? { throw "FCM worker failed" }
 print("FCM regression passed")
 `);
     assert.match(await run(cli, ['run', 'main.joss']), /FCM regression passed/);
