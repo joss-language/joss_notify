@@ -68,14 +68,14 @@ public class Notify {
     // --- PURGA DE MENSAJES EXPIRADOS / VIEJOS (> 2 DÍAS) ---
 
     public func cleanExpiredMessages(mixed $days) {
-        $maxDays = ($days != nil && $days > 0) ? $days : 2
-        $cutoffDate = date("Y-m-d H:i:s", strtotime("-" . $maxDays . " days"))
+        var $maxDays = ($days != null && $days > 0) ? $days : 2
+        var $cutoffDate = date("Y-m-d H:i:s", strtotime("-" . $maxDays . " days"))
         
         (Schema::hasColumn("notifications", "created_at")) ? {
-            $db = new GranDB()
+            var $db = new GranDB()
             $db->table("notifications")
             $db->where("created_at", "<", $cutoffDate)
-            $deleted = $db->delete()
+            var $deleted = $db->delete()
             ($deleted && $deleted > 0) ? {
                 print("[joss_notify] Poda automática: " . $deleted . " mensaje(s) de más de " . $maxDays . " días eliminados de la BD.")
             }
@@ -83,12 +83,12 @@ public class Notify {
 
         // Eliminar mensajes con expires_at superado
         (Schema::hasColumn("notifications", "expires_at")) ? {
-            $nowStr = now()
-            $expDb = new GranDB()
+            var $nowStr = now()
+            var $expDb = new GranDB()
             $expDb->table("notifications")
             $expDb->whereNotNull("expires_at")
             $expDb->where("expires_at", "<", $nowStr)
-            $expDeleted = $expDb->delete()
+            var $expDeleted = $expDb->delete()
             ($expDeleted && $expDeleted > 0) ? {
                 print("[joss_notify] Poda automática: " . $expDeleted . " mensaje(s) con fecha vencida eliminados de la BD.")
             }
@@ -101,17 +101,17 @@ public class Notify {
         $this->ensureTables()
         (empty($token)) ? { return false }
         
-        $p = ($platform != "" && $platform != nil) ? $platform : "android"
-        $app = ($appId != "" && $appId != nil) ? $appId : "default"
-        $enabled = ($notificationsEnabled != nil) ? ($notificationsEnabled ? 1 : 0) : 1
+        var $p = ($platform != "" && $platform != null) ? $platform : "android"
+        var $app = ($appId != "" && $appId != null) ? $appId : "default"
+        var $enabled = ($notificationsEnabled != null) ? ($notificationsEnabled ? 1 : 0) : 1
         
-        $lookup = new GranDB()
+        var $lookup = new GranDB()
         $lookup->table("push_devices")
         $lookup->where("device_token", $token)
-        $device = $lookup->first()
+        var $device = $lookup->first()
 
         ($device) ? {
-            $update = new GranDB()
+            var $update = new GranDB()
             $update->table("push_devices")
             $update->where("id", $device["id"])
             return $update->update({
@@ -122,7 +122,7 @@ public class Notify {
                 "notifications_enabled": $enabled
             })
         } : {
-            $insert = new GranDB()
+            var $insert = new GranDB()
             $insert->table("push_devices")
             return $insert->insert({
                 "user_id": $userId,
@@ -139,18 +139,18 @@ public class Notify {
     public func unregisterDevice(mixed $token, mixed $userId, mixed $appId) {
         $this->ensureTables()
         (empty($token)) ? { return false }
-        $db = new GranDB()
+        var $db = new GranDB()
         $db->table("push_devices")
         $db->where("device_token", $token)
-        ($userId != nil && $userId != "") ? { $db->where("user_id", $userId) }
-        ($appId != nil && $appId != "") ? { $db->where("app_id", $appId) }
+        ($userId != null && $userId != "") ? { $db->where("user_id", $userId) }
+        ($appId != null && $appId != "") ? { $db->where("app_id", $appId) }
         return $db->update({"is_active": 0})
     }
 
     public func deleteDevice(mixed $token) {
         $this->ensureTables()
         (empty($token)) ? { return false }
-        $db = new GranDB()
+        var $db = new GranDB()
         $db->table("push_devices")
         $db->where("device_token", $token)
         return $db->delete()
@@ -161,12 +161,12 @@ public class Notify {
     public func acknowledge(mixed $messageId, mixed $userId, mixed $appId) {
         $this->ensureTables()
         (empty($messageId)) ? { return false }
-        $db = new GranDB()
+        var $db = new GranDB()
         $db->table("notifications")
         $db->where("id", $messageId)
-        ($userId != nil && $userId != "") ? { $db->where("user_id", $userId) }
-        ($appId != nil && $appId != "") ? { $db->where("app_id", $appId) }
-        $deleted = $db->delete()
+        ($userId != null && $userId != "") ? { $db->where("user_id", $userId) }
+        ($appId != null && $appId != "") ? { $db->where("app_id", $appId) }
+        var $deleted = $db->delete()
         print("[joss_notify] Mensaje ID " . $messageId . " recibido y eliminado de la base de datos.")
         return $deleted
     }
@@ -174,11 +174,11 @@ public class Notify {
     public func pendingMessages(mixed $userId, mixed $appId, mixed $limit) {
         $this->ensureTables()
         $this->cleanExpiredMessages($this->expire_days)
-        $lim = ($limit != nil && $limit > 0) ? $limit : 50
-        $db = new GranDB()
+        var $lim = ($limit != null && $limit > 0) ? $limit : 50
+        var $db = new GranDB()
         $db->table("notifications")
         $db->where("user_id", $userId)
-        ($appId != nil && $appId != "") ? { $db->where("app_id", $appId) }
+        ($appId != null && $appId != "") ? { $db->where("app_id", $appId) }
         $db->where("status", "pending")
         $db->where("delivery_mode", "durable")
         $db->orderBy("id", "ASC")
@@ -317,37 +317,23 @@ public class Notify {
         return $this->last_error
     }
 
-    // --- PODA AUTOMÁTICA DE TOKENS DESINSTALADOS ---
-
-    public func cleanUninstalled(mixed $results) {
-        ($results && is_array($results)) ? {
-            foreach ($results as $item) {
-                ($item["ok"] == false && $item["error"] && $item["token"]) ? {
-                    $errStr = $item["error"]
-                    (str_contains($errStr, "404") || str_contains($errStr, "Not Found") || str_contains($errStr, "UNREGISTERED") || str_contains($errStr, "INVALID_ARGUMENT") || str_contains($errStr, "not a valid FCM")) ? {
-                        print("[joss_notify] Dispositivo desinstalado detectado (" . $item["token"] . "). Eliminando automáticamente de push_devices...\n")
-                        $this->deleteDevice($item["token"])
-                    }
-                }
+    // Solo FCM puede confirmar que un token dejó de estar registrado.
+    public func cleanUninstalled(mixed $results): void {
+        (!is_array($results)) ? { return }
+        foreach ($results as $item) {
+            ($item["code"] == "UNREGISTERED" && !empty($item["token"])) ? {
+                $this->deleteDevice($item["token"])
             }
         }
     }
 
-    // --- MÉTODO PRINCIPAL DE ENVÍO ---
-
-    public func send() {
+    public func send(): map {
         $this->cleanExpiredMessages($this->expire_days)
-
-        $targets = []
-        (count($this->tokens_list) > 0) ? {
-            $targets = $this->tokens_list
-        } : {
-            ($this->user_value != "") ? {
-                $targets = [$this->user_value]
-            }
+        array $targets = $this->tokens_list
+        (count($targets) == 0 && !empty($this->user_value)) ? {
+            $targets = [$this->user_value]
         }
-
-        $payload = {
+        map $payload = {
             "apps": $this->app_ids,
             "segment": $this->segment_value,
             "user": $this->user_value,
@@ -359,301 +345,239 @@ public class Notify {
             "schedule": $this->schedule_value,
             "data": $this->data_value
         }
+        map $result = $this->deliver($payload)
+        $this->last_error = $result["error"] ?? ""
+        ($this->auto_clean && isset($result["results"])) ? {
+            $this->cleanUninstalled($result["results"])
+        }
+        return $result
+    }
 
-        // 1. Notificación In-App (Procesamiento nativo)
+    private func deliver(map $payload): map {
         ($this->type_value == "in_app") ? {
-            print("[joss_notify] Notificación in-app registrada para: " . JSON::stringify($targets))
-            $this->last_error = ""
-            return {"ok": true, "sent": true, "type": "in_app", "total": count($targets), "data": $payload}
+            return {"ok": true, "sent": true, "type": "in_app", "total": count($payload["tokens"]), "data": $payload}
         }
 
-        // 2. Despacho directo a FCM HTTP v1 con Bearer Token (Nativo vía Http::json)
-        $fcmToken = env("FCM_ACCESS_TOKEN", env("FCM_BEARER_TOKEN", ""))
-        $fcmProject = env("FCM_PROJECT_ID", env("FIREBASE_PROJECT_ID", ""))
-        
-        ($fcmProject == "") ? {
-            $credsPath = ($this->credentials_path != "") ? $this->credentials_path : env("FCM_CREDENTIALS_PATH", "storage/secrets/firebase-service-account.json")
-            (file_exists($credsPath)) ? {
-                $credsRaw = file_get_contents($credsPath)
-                ($credsRaw != "" && $credsRaw != nil) ? {
-                    $credsJson = JSON::parse($credsRaw)
-                    ($credsJson && $credsJson["project_id"]) ? {
-                        $fcmProject = $credsJson["project_id"]
+        string $token = trim(env("FCM_ACCESS_TOKEN", env("FCM_BEARER_TOKEN", "")))
+        string $project = trim(env("FCM_PROJECT_ID", env("FIREBASE_PROJECT_ID", "")))
+        string $path = trim(strval($this->credentials_path))
+        ($path == "") ? {
+            $path = trim(env("FCM_CREDENTIALS_PATH", ""))
+        }
+        ($path == "") ? {
+            $path = trim(env("FIREBASE_CREDENTIALS", ""))
+        }
+        ($path == "") ? {
+            $path = trim(env("GOOGLE_APPLICATION_CREDENTIALS", ""))
+        }
+        ($path == "" && file_exists("storage/secrets/firebase-service-account.json")) ? {
+            $path = "storage/secrets/firebase-service-account.json"
+        }
+
+        ($token != "" || $path != "") ? {
+            (count($payload["tokens"]) == 0 && empty($payload["segment"])) ? {
+                return NotifyFcmTransport::failure("No se especificó un dispositivo ni un tema")
+            }
+            ($path != "" && ($token == "" || $project == "")) ? {
+                (!file_exists($path)) ? {
+                    return NotifyFcmTransport::failure("No se encontró el archivo de credenciales de Firebase")
+                }
+                mixed $account = JSON::parse(strval(file_get_contents($path)))
+                (!is_map($account)) ? {
+                    return NotifyFcmTransport::failure("Las credenciales de Firebase no son JSON válido")
+                }
+                ($project == "") ? {
+                    $project = trim(strval($account["project_id"] ?? ""))
+                }
+                ($token == "") ? {
+                    map $exchange = NotifyFcmTransport::authenticate($account)
+                    (!$exchange["ok"]) ? {
+                        return $exchange
                     }
+                    $token = strval($exchange["access_token"])
                 }
             }
+            ($project == "" || $token == "") ? {
+                return NotifyFcmTransport::failure("Falta el proyecto o el token de acceso de Firebase")
+            }
+            string $url = "https://fcm.googleapis.com/v1/projects/" . urlencode($project) . "/messages:send"
+            return NotifyFcmTransport::send($url, $token, $payload)
         }
 
-        ($fcmToken != "" && $fcmProject != "") ? {
-            (count($targets) == 0 && $this->segment_value == "") ? {
-                $err = "No se especificó token de dispositivo ni topic para la notificación"
-                $this->last_error = $err
-                print("[joss_notify] Error: " . $err)
-                return {"ok": false, "sent": false, "error": $err, "data": $payload}
-            }
-
-            $customData = ($this->data_value) ? $this->data_value : {}
-            $appName = (count($this->app_ids) > 0) ? $this->app_ids[0] : ""
-            $customData["app"] = $appName
-            $customData["type"] = $this->type_value
-            $customData["title"] = $this->title_value
-            $customData["message"] = $this->message_value
-
-            $fcmUrl = "https://fcm.googleapis.com/v1/projects/" . $fcmProject . "/messages:send"
-            $headers = {
-                "Authorization": "Bearer " . $fcmToken,
-                "Content-Type": "application/json"
-            }
-
-            ($this->segment_value != "" && count($targets) == 0) ? {
-                $topicMsg = {
-                    "message": {
-                        "topic": $this->segment_value,
-                        "notification": { "title": $this->title_value, "body": $this->message_value },
-                        "data": $customData,
-                        "android": { "priority": "HIGH", "notification": { "channel_id": "default", "sound": "default", "default_sound": true } }
-                    }
-                }
-                $res = Http::json("POST", $fcmUrl, $topicMsg, $headers)
-                return {"ok": true, "sent": true, "gateway": "fcm_v1_native_topic", "response": $res}
-            }
-
-            $sentCount = 0
-            $itemResults = []
-            foreach ($targets as $tok) {
-                $singleMsg = {
-                    "message": {
-                        "token": $tok,
-                        "notification": { "title": $this->title_value, "body": $this->message_value },
-                        "data": $customData,
-                        "android": { "priority": "HIGH", "notification": { "channel_id": "default", "sound": "default", "default_sound": true } }
-                    }
-                }
-                $res = Http::json("POST", $fcmUrl, $singleMsg, $headers)
-                ($res && $res["name"]) ? {
-                    $sentCount = $sentCount + 1
-                    $itemResults = append($itemResults, {"ok": true, "token": $tok, "response": $res})
-                } : {
-                    $errText = ($res && $res["error"]) ? JSON::stringify($res["error"]) : "Error"
-                    $itemResults = append($itemResults, {"ok": false, "token": $tok, "error": $errText})
-                }
-            }
-
-            ($this->auto_clean) ? { $this->cleanUninstalled($itemResults) }
-
-            print("[joss_notify] Push FCM v1 completado: " . $sentCount . "/" . count($targets) . " entregados.")
-            $this->last_error = ""
-            return {"ok": true, "sent": ($sentCount > 0), "total": count($targets), "success_count": $sentCount, "gateway": "fcm_v1_native", "results": $itemResults}
+        string $webhook = trim(env("NOTIFY_WEBHOOK_URL", ""))
+        ($webhook != "") ? {
+            return NotifyFcmTransport::gateway($webhook, $payload, {}, "webhook_native")
         }
-
-        // 3. Despacho FCM HTTP v1 Paralelo con Service Account Credentials (Standard Library RSA)
-        $credsPath = ($this->credentials_path != "") ? $this->credentials_path : env("FCM_CREDENTIALS_PATH", "")
-        ($credsPath == "") ? { $credsPath = env("FIREBASE_CREDENTIALS", "") }
-        ($credsPath == "") ? { $credsPath = env("GOOGLE_APPLICATION_CREDENTIALS", "") }
-        ($credsPath == "" && file_exists("storage/secrets/firebase-service-account.json")) ? {
-            $credsPath = "storage/secrets/firebase-service-account.json"
-        }
-
-        ($credsPath != "" && file_exists($credsPath)) ? {
-            $pyScript = "import sys, json, time, hashlib, base64, urllib.request, urllib.parse, concurrent.futures
-
-def parse_pkcs_rsa(pem_str):
-    lines = pem_str.strip().splitlines()
-    body = ''.join([l for l in lines if not l.startswith('-----')])
-    der = base64.b64decode(body)
-    def read_l(d, i):
-        f = d[i]; i += 1
-        if f < 0x80: return f, i
-        n = f & 0x7f; length = 0
-        for _ in range(n): length = (length << 8) | d[i]; i += 1
-        return length, i
-    def parse_seq(d, i):
-        if d[i] != 0x30: raise ValueError('Expected Sequence')
-        i += 1
-        length, i = read_l(d, i)
-        end = i + length; items = []
-        while i < end:
-            tag = d[i]; i += 1
-            l, i = read_l(d, i)
-            items.append((tag, d[i:i+l]))
-            i += l
-        return items
-    items = parse_seq(der, 0)
-    rsa_der = items[2][1] if (len(items) >= 3 and items[2][0] == 0x04) else der
-    rsa_items = parse_seq(rsa_der, 0)
-    def to_i(b): return int.from_bytes(b, byteorder='big')
-    return to_i(rsa_items[1][1]), to_i(rsa_items[2][1]), to_i(rsa_items[3][1])
-
-def get_oauth_token(c):
-    client_email = c['client_email']
-    t_uri = c.get('token_uri', 'https://oauth2.googleapis.com/token')
-    n, e, d = parse_pkcs_rsa(c['private_key'])
-    now = int(time.time())
-    claim = {'iss': client_email, 'scope': 'https://www.googleapis.com/auth/firebase.messaging', 'aud': t_uri, 'iat': now, 'exp': now + 3600}
-    def b64url(b): return base64.urlsafe_b64encode(b).rstrip(b'=').decode('utf-8')
-    h_b64 = b64url(json.dumps({'alg': 'RS256', 'typ': 'JWT'}).encode('utf-8'))
-    c_b64 = b64url(json.dumps(claim).encode('utf-8'))
-    sig_in = f'{h_b64}.{c_b64}'.encode('utf-8')
-    sha256_prefix = bytes.fromhex('3031300d060960864801650304020105000420')
-    digest = hashlib.sha256(sig_in).digest()
-    t = sha256_prefix + digest
-    k = (n.bit_length() + 7) // 8
-    ps = b'\xff' * (k - len(t) - 3)
-    em = b'\x00\x01' + ps + b'\x00' + t
-    sig_int = pow(int.from_bytes(em, byteorder='big'), d, n)
-    sig = sig_int.to_bytes(k, byteorder='big')
-    jwt_tok = f'{h_b64}.{c_b64}.{b64url(sig)}'
-    req_data = urllib.parse.urlencode({'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion': jwt_tok}).encode('utf-8')
-    o_req = urllib.request.Request(t_uri, data=req_data, headers={'Content-Type': 'application/x-www-form-urlencoded'})
-    with urllib.request.urlopen(o_req, timeout=15) as r:
-        return json.loads(r.read().decode('utf-8'))['access_token']
-
-def send_single_fcm(target_token, topic, project_id, token, title, body, data_map):
-    try:
-        msg = {
-            'notification': {'title': title, 'body': body},
-            'data': data_map,
-            'android': {'priority': 'HIGH', 'notification': {'channel_id': 'default', 'sound': 'default', 'default_sound': True}}
-        }
-        if target_token: msg['token'] = target_token
-        elif topic: msg['topic'] = topic.replace('/topics/', '')
-        else: return {'ok': False, 'error': 'No target'}
-        fcm_req = urllib.request.Request(
-            f'https://fcm.googleapis.com/v1/projects/{project_id}/messages:send',
-            data=json.dumps({'message': msg}).encode('utf-8'),
-            headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
-        )
-        with urllib.request.urlopen(fcm_req, timeout=15) as fr:
-            return {'ok': True, 'token': target_token, 'response': json.loads(fr.read().decode('utf-8'))}
-    except Exception as e:
-        return {'ok': False, 'token': target_token, 'error': str(e)}
-
-def run_fcm(p_str, c_path):
-    try:
-        p = json.loads(p_str)
-        with open(c_path, 'r', encoding='utf-8') as f:
-            c = json.load(f)
-        project_id = c['project_id']
-        token = get_oauth_token(c)
-
-        raw_tokens = p.get('tokens', [])
-        single_user = p.get('user', '')
-        if single_user and single_user not in raw_tokens:
-            raw_tokens.append(single_user)
-        segment = p.get('segment', '')
-
-        custom_data = p.get('data', {})
-        data_map = {}
-        if isinstance(custom_data, dict):
-            for k_c, v_c in custom_data.items(): data_map[str(k_c)] = str(v_c)
-        app_name = str(p.get('apps', [''])[0] if isinstance(p.get('apps'), list) and len(p.get('apps')) > 0 else p.get('apps', ''))
-        data_map['app'] = app_name
-        data_map['type'] = str(p.get('type', 'push'))
-        data_map['title'] = str(p.get('title', ''))
-        data_map['message'] = str(p.get('message', ''))
-        title = str(p.get('title', ''))
-        body = str(p.get('message', ''))
-
-        if len(raw_tokens) == 0 and segment:
-            r = send_single_fcm(None, segment, project_id, token, title, body, data_map)
-            return {'ok': r['ok'], 'sent': r['ok'], 'total': 1, 'success_count': 1 if r['ok'] else 0, 'response': r.get('response'), 'error': r.get('error')}
-
-        if len(raw_tokens) == 0:
-            return {'ok': False, 'error': 'No device tokens specified'}
-
-        workers = min(30, max(4, len(raw_tokens)))
-        results = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
-            futures = [ex.submit(send_single_fcm, tok, None, project_id, token, title, body, data_map) for tok in raw_tokens]
-            for f in concurrent.futures.as_completed(futures):
-                results.append(f.result())
-
-        success_count = sum(1 for r in results if r['ok'])
-        return {'ok': True, 'sent': (success_count > 0), 'total': len(raw_tokens), 'success_count': success_count, 'results': results}
-    except Exception as exc:
-        return {'ok': False, 'error': str(exc)}
-
-if __name__ == '__main__':
-    print(json.dumps(run_fcm(sys.argv[1] if len(sys.argv) > 1 else '{}', sys.argv[2] if len(sys.argv) > 2 else 'storage/secrets/firebase-service-account.json')))
-"
-            $payloadJson = JSON::stringify($payload)
-            $resRaw = ""
-            $pyCandidates = ["python", "py", "python3", "/usr/bin/python3", "/usr/local/bin/python3"]
-            $customPy = env("PYTHON_BIN", env("PYTHON_PATH", ""))
-            ($customPy != "") ? {
-                $pyCandidates = [$customPy, "python", "py", "python3", "/usr/bin/python3", "/usr/local/bin/python3"]
-            }
-
-            foreach ($pyCandidates as $cand) {
-                ($resRaw == "" || $resRaw == nil) ? {
-                    $resRaw = System::Run($cand, ["-c", $pyScript, $payloadJson, $credsPath])
-                }
-            }
-
-            ($resRaw != "" && $resRaw != nil) ? {
-                $res = JSON::parse($resRaw)
-                ($res && $res["ok"] == true) ? {
-                    print("[joss_notify] Push FCM v1 paralelo completado: " . $res["success_count"] . "/" . $res["total"] . " entregados exitosamente.")
-                    
-                    // Poda automática en base de datos de tokens desinstalados
-                    ($this->auto_clean && $res["results"]) ? {
-                        $this->cleanUninstalled($res["results"])
-                    }
-
-                    $this->last_error = ""
-                    return {"ok": true, "sent": true, "gateway": "fcm_v1_service_account_parallel", "total": $res["total"], "success_count": $res["success_count"], "results": $res["results"]}
-                } : {
-                    $err = ($res && $res["error"]) ? $res["error"] : "Error desconocido despachando FCM v1"
-                    $this->last_error = $err
-                    print("[joss_notify] Error en despacho FCM v1: " . $err)
-                    return {"ok": false, "sent": false, "error": $err, "data": $payload}
-                }
-            }
-        }
-
-        // 4. Despacho via Webhook / Push Gateway personalizado
-        $webhookUrl = env("NOTIFY_WEBHOOK_URL", "")
-        ($webhookUrl != "") ? {
-            print("[joss_notify] Despachando vía Webhook nativo a: " . $webhookUrl)
-            $res = Http::json("POST", $webhookUrl, $payload, {
-                "Content-Type": "application/json"
-            })
-            $this->last_error = ""
-            return {"ok": true, "sent": true, "gateway": "webhook_native", "response": $res, "data": $payload}
-        }
-
-        // 5. Despacho via Gateway FCM Legacy / Proxy HTTP
-        $fcmUrl = env("FCM_URL", "")
-        $fcmKey = env("FCM_SERVER_KEY", "")
-        ($fcmUrl != "" && $fcmKey != "") ? {
-            $fcmLegacyPayload = {
-                "registration_ids": $targets,
-                "notification": {
-                    "title": $this->title_value,
-                    "body": $this->message_value
-                },
+        string $legacy = trim(env("FCM_URL", ""))
+        string $legacyKey = env("FCM_SERVER_KEY", "")
+        ($legacy != "" && $legacyKey != "") ? {
+            return NotifyFcmTransport::gateway($legacy, {
+                "registration_ids": $payload["tokens"],
+                "notification": {"title": $this->title_value, "body": $this->message_value},
                 "data": $payload
-            }
-
-            print("[joss_notify] Despachando push a endpoint legacy FCM nativo...")
-            $res = Http::json("POST", $fcmUrl, $fcmLegacyPayload, {
-                "Authorization": "key=" . $fcmKey,
-                "Content-Type": "application/json"
-            })
-            $this->last_error = ""
-            return {"ok": true, "sent": true, "gateway": "fcm_legacy_native", "response": $res, "data": $payload}
+            }, {"Authorization": "key=" . $legacyKey}, "fcm_legacy_native")
         }
+        return NotifyFcmTransport::failure("Configura FCM_CREDENTIALS_PATH o FCM_ACCESS_TOKEN con FCM_PROJECT_ID")
+    }
+}
 
-        // 6. Si no hay transporte configurado o falta el token de acceso
-        $errorMsg = "No se encontró configuración de transporte push activa. Configure FCM_ACCESS_TOKEN o FCM_CREDENTIALS_PATH en su .env."
-        $this->last_error = $errorMsg
-        print("[joss_notify] Advertencia: " . $errorMsg)
-        return {"ok": false, "sent": false, "error": $errorMsg, "data": $payload}
+private class NotifyFcmTransport {
+    public static func failure(string $message): map {
+        return {"ok": false, "sent": false, "error": $message}
+    }
+
+    public static func authenticate(mixed $account): map {
+        string $uri = strval($account["token_uri"] ?? "https://oauth2.googleapis.com/token")
+        ($uri != "https://oauth2.googleapis.com/token" && $uri != "https://accounts.google.com/o/oauth2/token") ? {
+            return NotifyFcmTransport::failure("El endpoint OAuth de Firebase no está permitido")
+        }
+        string $assertion = NotifyFcmTransport::assertion($account, $uri)
+        ($assertion == "") ? {
+            return NotifyFcmTransport::failure("No se pudo firmar la credencial OAuth de Firebase")
+        }
+        return NotifyFcmTransport::exchange($uri, $assertion)
+    }
+
+    private static func url64(string $base64): string {
+        return str_replace("=", "", str_replace("/", "_", str_replace("+", "-", $base64)))
+    }
+
+    public static func assertion(mixed $account, string $uri): string {
+        string $email = trim(strval($account["client_email"] ?? ""))
+        string $pem = strval($account["private_key"] ?? "")
+        ($email == "" || $pem == "") ? {
+            return ""
+        }
+        int $issued = time()
+        string $header = NotifyFcmTransport::url64(base64_encode("{\"alg\":\"RS256\",\"typ\":\"JWT\"}"))
+        string $claims = NotifyFcmTransport::url64(base64_encode(JSON::stringify({
+            "iss": $email,
+            "scope": "https://www.googleapis.com/auth/firebase.messaging",
+            "aud": $uri,
+            "iat": $issued,
+            "exp": $issued + 3600
+        })))
+        string $input = $header . "." . $claims
+        string $signature = rsa_sign_sha256($input, $pem)
+        return ($signature == "") ? "" : $input . "." . NotifyFcmTransport::url64($signature)
+    }
+
+    public static func exchange(string $uri, string $assertion): map {
+        map $reply = NotifyFcmTransport::post($uri, {
+            "form": {
+                "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                "assertion": $assertion
+            }
+        })
+        int $status = intval($reply["status"] ?? 0)
+        ($status != 200) ? {
+            return NotifyFcmTransport::failure("Falló OAuth de Firebase (HTTP " . strval($status) . ")")
+        }
+        mixed $body = JSON::parse(strval($reply["body"] ?? ""))
+        string $token = trim(strval($body["access_token"] ?? ""))
+        ($token == "") ? {
+            return NotifyFcmTransport::failure("Firebase no devolvió un token de acceso")
+        }
+        return {"ok": true, "access_token": $token}
+    }
+
+    public static func send(string $url, string $token, map $payload): map {
+        map $data = {}
+        (is_map($payload["data"])) ? {
+            foreach ($payload["data"] as $key => $value) {
+                $data[strval($key)] = strval($value)
+            }
+        }
+        $data["app"] = strval($payload["apps"][0] ?? "")
+        $data["type"] = strval($payload["type"])
+        $data["title"] = strval($payload["title"])
+        $data["message"] = strval($payload["message"])
+        array $targets = $payload["tokens"]
+        array $results = []
+        int $accepted = 0
+        (count($targets) == 0) ? {
+            string $topic = trim(strval($payload["segment"]))
+            (str_starts_with($topic, "/topics/")) ? {
+                $topic = substr($topic, 8)
+            }
+            map $result = NotifyFcmTransport::sendOne($url, $token, "", $topic, $data)
+            $results[] = $result
+            $accepted = $result["ok"] ? 1 : 0
+        } : {
+            foreach ($targets as $device) {
+                map $result = NotifyFcmTransport::sendOne($url, $token, strval($device), "", $data)
+                $results[] = $result
+                ($result["ok"]) ? {
+                    $accepted += 1
+                }
+            }
+        }
+        bool $sent = $accepted > 0
+        return {
+            "ok": $sent, "sent": $sent, "gateway": "fcm_v1_native", "total": count($results),
+            "success_count": $accepted, "results": $results,
+            "error": $sent ? "" : strval($results[0]["error"] ?? "Firebase no confirmó el envío")
+        }
+    }
+
+    private static func sendOne(string $url, string $token, string $device, string $topic, map $data): map {
+        map $message = {
+            "notification": {"title": $data["title"], "body": $data["message"]},
+            "data": $data,
+            "android": {"priority": "HIGH", "notification": {"channel_id": "default", "sound": "default", "default_sound": true}}
+        }
+        ($device == "") ? {
+            $message["topic"] = $topic
+        } : {
+            $message["token"] = $device
+        }
+        map $reply = NotifyFcmTransport::post($url, {
+            "json": {"message": $message},
+            "headers": {"Authorization": "Bearer " . $token}
+        })
+        int $status = intval($reply["status"] ?? 0)
+        mixed $body = JSON::parse(strval($reply["body"] ?? ""))
+        ($status >= 200 && $status < 300 && !empty($body["name"] ?? "")) ? {
+            return {"ok": true, "token": $device, "response": $body}
+        }
+        string $code = ""
+        mixed $problem = $body["error"] ?? null
+        mixed $details = is_map($problem) ? $problem["details"] : null
+        (is_array($details)) ? {
+            foreach ($details as $detail) {
+                ($detail["@type"] == "type.googleapis.com/google.firebase.fcm.v1.FcmError") ? {
+                    $code = strval($detail["errorCode"] ?? "")
+                }
+            }
+        }
+        string $error = "Firebase rechazó el envío (HTTP " . strval($status) . ")"
+        ($status == 0) ? {
+            $error = "La conexión con Firebase falló"
+        }
+        return {"ok": false, "token": $device, "code": $code, "error": $error}
+    }
+
+    public static func gateway(string $url, map $payload, map $headers, string $name): map {
+        map $reply = NotifyFcmTransport::post($url, {"json": $payload, "headers": $headers})
+        int $status = intval($reply["status"] ?? 0)
+        ($status < 200 || $status >= 300) ? {
+            return NotifyFcmTransport::failure("El gateway push no confirmó el envío (HTTP " . strval($status) . ")")
+        }
+        return {"ok": true, "sent": true, "gateway": $name, "response": JSON::parse(strval($reply["body"] ?? ""))}
+    }
+
+    private static func post(string $url, map $options): map {
+        $options["timeout"] = 15
+        try {
+            return Http::request("POST", $url, $options)
+        } catch ($error) {
+            return {"status": 0, "body": ""}
+        }
     }
 }
 
 public func dispatch(mixed $payload) {
-    $n = new Notify()
+    var $n = new Notify()
     ($payload["app"]) ? { $n->app($payload["app"]) }
     ($payload["apps"]) ? { $n->apps($payload["apps"]) }
     ($payload["user"]) ? { $n->user($payload["user"]) }

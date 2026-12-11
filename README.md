@@ -1,6 +1,8 @@
-# joss_notify 2.1.0
+# joss_notify 2.2.6
 
 Plugin oficial de notificaciones Push (Firebase Cloud Messaging HTTP v1 con Service Account OAuth2), Webhooks e In-App para el lenguaje de programación Joss.
+
+Con Joss Native, el plugin firma las credenciales OAuth y realiza las solicitudes HTTP desde Joss. El envío funciona sin Python ni procesos auxiliares.
 
 Empaquetado como un paquete `.jp` (JP v2) autocontenido, determinista y firmado con Ed25519. Se carga automáticamente en cualquier proyecto Joss que lo declare en `joss.yaml` o lo instale en el directorio `plugins/`.
 
@@ -16,7 +18,7 @@ O agrégalo en tu `joss.yaml`:
 
 ```yaml
 dependencies:
-  joss_notify: "^2.1.0"
+  joss_notify: "2.2.6"
 ```
 
 ---
@@ -40,19 +42,21 @@ El plugin detecta automáticamente la mejor estrategia de transporte configurada
 
 ## 💻 Uso
 
+Para FCM HTTP v1, `sent` y `ok` indican que Firebase aceptó al menos un mensaje. En lotes, `success_count` y `total` permiten distinguir un envío parcial. Si Firebase rechaza todo el lote, `lastError()` explica el fallo sin exponer credenciales. La limpieza automática solo elimina dispositivos que FCM identifica como `UNREGISTERED`.
+
 ### 1. Invocación Fluida Orientada a Objetos:
 
 ```joss
-$notify = new Notify()
-$res = $notify->app("joss_red")
+var $notify = new Notify()
+var $res = $notify->app("joss_red")
     ->user($deviceToken)
     ->title("Nueva Alerta de Seguridad")
     ->message("Se ha detectado un nuevo inicio de sesión.")
     ->data({"source": "auth", "priority": "high"})
     ->send()
 
-($res["ok"]) ? {
-    print("Notificación enviada con éxito")
+($res["sent"]) ? {
+    print("Notificación aceptada por Firebase")
 } : {
     print("Error enviando notificación: " . $notify->lastError())
 }
@@ -61,8 +65,8 @@ $res = $notify->app("joss_red")
 ### 2. Envío a Tópico / Segmento:
 
 ```joss
-$notify = new Notify()
-$res = $notify->apps(["joss_red", "estrella_music"])
+var $notify = new Notify()
+var $res = $notify->apps(["joss_red", "estrella_music"])
     ->segment("noticias")
     ->title("Actualización de la Plataforma")
     ->message("Nuevas funciones disponibles en la app.")
@@ -72,8 +76,8 @@ $res = $notify->apps(["joss_red", "estrella_music"])
 ### 3. Notificación In-App:
 
 ```joss
-$notify = new Notify()
-$res = $notify->user($userId)
+var $notify = new Notify()
+var $res = $notify->user($userId)
     ->inApp()
     ->title("Mensaje de bienvenida")
     ->message("Gracias por unirte.")
@@ -83,7 +87,7 @@ $res = $notify->user($userId)
 ### 4. Invocación Directa / Funcional:
 
 ```joss
-$res = joss_notify::send({
+var $res = joss_notify::dispatch({
     "app": "joss_red",
     "user": $deviceToken,
     "title": "Aviso Urgente",
@@ -101,4 +105,10 @@ Para compilar el plugin tras realizar modificaciones:
 ```bash
 joss plugin compile .
 joss plugin inspect joss_notify.jp
+```
+
+La prueba de regresión verifica en JIT y AOT la firma RSA, el intercambio OAuth y las respuestas de FCM contra un servidor local. Solo usa credenciales y dispositivos de prueba.
+
+```bash
+node tests/fcm.test.mjs
 ```

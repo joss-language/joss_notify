@@ -1,4 +1,4 @@
-﻿name: Release Plugin Package (.jp)
+name: Release Plugin Package (.jp)
 
 on:
   push:
@@ -27,84 +27,42 @@ jobs:
       - name: Checkout plugin repository
         uses: actions/checkout@v4
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.24'
-          cache: true
-
-      - name: Download Joss CLI & update to canary
+      - name: Install verified Joss Native
         shell: bash
+        env:
+          JOSS_RELEASE: v3.6.8.6-beta.10
         run: |
-          ASSET_URL=$(python3 <<'PYEOF'
-          import urllib.request, json, sys
-          url = "https://api.github.com/repos/joss-language/Joss-Programming-Language/releases"
-          req = urllib.request.Request(url, headers={"User-Agent": "Joss-Plugin-Builder"})
-          releases = json.loads(urllib.request.urlopen(req).read())
-          rel = next((r for r in releases if r["prerelease"] and not r["draft"]), None)
-          if not rel:
-              rel = next((r for r in releases if not r["draft"]), None)
-          if not rel: sys.exit("No release found")
-          asset = next((a for a in rel["assets"] if "jossecurity-linux.zip" in a["name"]), None)
-          if not asset:
-              asset = next((a for a in rel["assets"] if "linux" in a["name"] and "amd64" in a["name"]), None)
-          if not asset:
-              asset = next((a for a in rel["assets"] if "linux" in a["name"]), None)
-          if asset: print(asset["browser_download_url"])
-          PYEOF
-          )
+          release="https://github.com/joss-language/Joss-Programming-Language/releases/download/$JOSS_RELEASE"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$release/jossecurity-linux.zip"
+          curl -fsSLO "$release/SHA256SUMS.txt"
+          grep -E '^[[:xdigit:]]{64} [ *]jossecurity-linux[.]zip$' SHA256SUMS.txt | sha256sum -c -
+          unzip -p jossecurity-linux.zip joss-linux-amd64 > joss
+          chmod +x joss
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
-          echo "Descargando Joss CLI base desde: $ASSET_URL"
-          curl -sL "$ASSET_URL" -o joss_pkg
-          unzip -o joss_pkg -d joss_extract
-          JOSS_BIN=$(find joss_extract -type f -name 'joss-linux-amd64' | head -1)
-          if [ -z "$JOSS_BIN" ]; then
-            JOSS_BIN=$(find joss_extract -type f -name 'joss' ! -name '*.exe' | head -1)
-          fi
-          if [ -z "$JOSS_BIN" ]; then
-            JOSS_BIN=$(find joss_extract -type f ! -name '*arm*' ! -name '*.sh' ! -name 'LICENSE*' ! -name 'README*' ! -name '*.exe' | head -1)
-          fi
-          cp "$JOSS_BIN" ./joss
-          rm -rf joss_extract joss_pkg
-          chmod +x ./joss
-          mv ./joss /usr/local/bin/joss 2>/dev/null || true
-          
-          echo "Actualizando Joss CLI a modo canary..."
-          joss update --canary -f || ./joss update --canary -f || true
-          joss version || ./joss version
-      - name: Parse plugin metadata from joss.yaml
+      - name: Test OAuth and FCM in JIT and AOT
+        run: node tests/fcm.test.mjs
+
+      - name: Read plugin metadata
         id: meta
         shell: bash
         run: |
-          python3 - <<'PYEOF'
-          import os, sys
-          with open('joss.yaml', encoding='utf-8-sig') as f:
-              lines = f.read().splitlines()
-          vals = {}
-          for line in lines:
-              if ':' in line and not line.startswith(' '):
-                  k, _, v = line.partition(':')
-                  vals[k.strip()] = v.strip().strip('"').strip("'")
-          name = vals.get('name', '')
-          ver  = vals.get('version', '')
-          if not name or not ver:
-              print(f'ERROR: name={name!r} version={ver!r}', file=sys.stderr)
-              sys.exit(1)
-          ref_type = os.environ.get('GITHUB_REF_TYPE', '')
-          ref_name = os.environ.get('GITHUB_REF_NAME', '')
-          tag = ref_name if ref_type == 'tag' else f'v{ver}'
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-              f.write(f'name={name}\n')
-              f.write(f'version={ver}\n')
-              f.write(f'tag={tag}\n')
-          print(f'Plugin: {name} v{ver}  tag={tag}')
-          PYEOF
+          name=$(sed -n 's/^name: //p' joss.yaml)
+          version=$(sed -n 's/^version: //p' joss.yaml)
+          [[ "$name" =~ ^[a-z0-9_]+$ && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "$tag" ]]
+          fi
+          printf 'name=%s\nversion=%s\ntag=%s\n' "$name" "$version" "$tag" >> "$GITHUB_OUTPUT"
+
 
       - name: Compile pure JPBC .jp package
         shell: bash
         run: |
           NAME="${{ steps.meta.outputs.name }}"
-          joss plugin compile . || ./joss plugin compile .
+          joss plugin compile .
           JP="${NAME}.jp"
           if [ ! -f "$JP" ]; then
             echo "ERROR: $JP no se genero"
